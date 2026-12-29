@@ -114,9 +114,38 @@ func (c *Client) RecentNotices(ctx context.Context) ([]Notice, error) {
 }
 
 // NewestNotice returns the full text of the last notice about a volcano, or
-// [ErrNotFound]. It can be years old, and covers other volcanoes as well.
+// [ErrNotFound]. It can be years old, and covers other volcanoes as well. Its
+// [FullNotice.URL] is not the public page of the notice, the one [Client.Notice]
+// gives is.
 func (c *Client) NewestNotice(ctx context.Context, vnum string) (FullNotice, error) {
 	return get[FullNotice](ctx, c, "/volcano/newestForVolcano/"+url.PathEscape(vnum))
+}
+
+// Notice returns the full text of a notice from its identifier, which every
+// [Volcano], [VONA] and [Notice] carries, or [ErrNotFound].
+func (c *Client) Notice(ctx context.Context, id string) (FullNotice, error) {
+	// This endpoint names its fields differently from the newest notice one.
+	notice, err := get[struct {
+		ID                string     `json:"notice_identifier"`
+		Title             string     `json:"notice_title"`
+		Type              string     `json:"notice_type"`
+		TypeCode          string     `json:"notice_type_cd"`
+		URL               string     `json:"notice_url"`
+		Observatory       string     `json:"obs_fullname"`
+		ObservatoryCode   string     `json:"obs_abbr"`
+		HighestAlertLevel AlertLevel `json:"highest_alert_level"`
+		HighestColorCode  ColorCode  `json:"highest_color_code"`
+		HTML              string     `json:"notice_html"`
+		Sections          []Section  `json:"notice_sections"`
+		Sent              Time       `json:"sent_unixtime"`
+	}](ctx, c, "/notice/getNotice/"+url.PathEscape(id))
+	return FullNotice(notice), err
+}
+
+// VONA returns the message for aviation of a [VONA] from its identifier, or
+// [ErrNotFound] when the identifier is not the one of a VONA.
+func (c *Client) VONA(ctx context.Context, id string) (FullVONA, error) {
+	return get[FullVONA](ctx, c, "/notice/getVona/"+url.PathEscape(id))
 }
 
 func get[T any](ctx context.Context, c *Client, path string) (T, error) {

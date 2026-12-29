@@ -2,6 +2,7 @@ package hans
 
 import (
 	"encoding/json"
+	"html"
 	"slices"
 	"strconv"
 	"strings"
@@ -143,6 +144,26 @@ type FullNotice struct {
 	HTML     string    `json:"noticeHtml"`
 	Sections []Section `json:"noticeSections"`
 	Sent     Time      `json:"sent_unixtime"`
+}
+
+// FullVONA is a [VONA] with the message sent to aviation.
+type FullVONA struct {
+	ID              string     `json:"notice_identifier"`
+	Title           string     `json:"vona_title"`
+	URL             string     `json:"vona_url"`
+	AlertLevel      AlertLevel `json:"alert_level"`
+	ColorCode       ColorCode  `json:"color_code"`
+	ObservatoryCode string     `json:"obs_abbr"`
+	// HTML is the message under a heading, see [FullVONA.Message].
+	HTML string `json:"vona_html"`
+}
+
+// Message returns the message as it is sent: plain text in the ICAO format,
+// one field a line.
+func (v FullVONA) Message() string {
+	_, message, _ := strings.Cut(v.HTML, "<pre>")
+	message, _, _ = strings.Cut(message, "</pre>")
+	return html.UnescapeString(strings.ReplaceAll(message, "\r\n", "\n"))
 }
 
 // Section is what a [FullNotice] says about one volcano.

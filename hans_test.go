@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -112,8 +113,37 @@ func TestEndpoints(t *testing.T) {
 	}
 	f.asked = append(f.asked, g.asked...)
 
+	client, g = newTestClient(response{status: 200, body: `{"notice_html":"<p>all</p>","notice_title":"DAILY UPDATE","notice_type":"Daily Update","notice_type_cd":"DU","sent_unixtime":1798228196,
+		"obs_abbr":"avo","obs_fullname":"Alaska Volcano Observatory","notice_identifier":"id","notice_url":"http://notice","highest_alert_level":"WARNING","highest_color_code":"YELLOW",
+		"notice_sections":[{"sectionHtml":"<h1>Cleveland</h1>","summary":"<p>Quiet.</p>","synopsis":"AVO Cleveland","alertLevel":"ADVISORY","colorCode":"UNASSIGNED","vName":"Cleveland",
+		"vnum":"311240","lat":52.8,"lng":-169.9,"vUrl":"http://v","vImage":"http://image","region":"Aleutians","sectionId":"section"}]}`})
+	byID, err := client.Notice(t.Context(), "DOI-USGS-AVO-2026-12-25T19:35:46+00:00")
+	if err != nil || len(byID.Sections) != 1 || byID.Sections[0] != wantSection {
+		t.Errorf("got sections %+v, error %v, want %+v", byID.Sections, err, wantSection)
+	}
+	if byID.Sections = nil; !reflect.DeepEqual(byID, wantNotice) {
+		t.Errorf("got %+v, want %+v", byID, wantNotice)
+	}
+	f.asked = append(f.asked, g.asked...)
+
+	client, g = newTestClient(response{status: 200, body: `{"vona_html":"<h4>VONA</h4><pre>VOLCANO: KILAUEA\r\nRMK: LAVA &amp; ASH</pre>","vona_title":"HVO VONA","obs_abbr":"hvo",
+		"notice_identifier":"id","vona_url":"http://vona","alert_level":"ADVISORY","color_code":"YELLOW"}`})
+	vona, err := client.VONA(t.Context(), "a/b")
+	if want := (FullVONA{ID: "id", Title: "HVO VONA", URL: "http://vona", AlertLevel: Advisory, ColorCode: Yellow, ObservatoryCode: "hvo",
+		HTML: "<h4>VONA</h4><pre>VOLCANO: KILAUEA\r\nRMK: LAVA &amp; ASH</pre>"}); err != nil || vona != want {
+		t.Errorf("got %+v, error %v, want %+v", vona, err, want)
+	}
+	if got := vona.Message(); got != "VOLCANO: KILAUEA\nRMK: LAVA & ASH" {
+		t.Errorf("got %q as the message", got)
+	}
+	if got := (FullVONA{HTML: "no message"}).Message(); got != "" {
+		t.Errorf("got %q as the message of a VONA without one", got)
+	}
+	f.asked = append(f.asked, g.asked...)
+
 	if want := []string{"http://hans/volcano/getMonitoredVolcanoes", "http://hans/volcano/getElevatedVolcanoes", "http://hans/volcano/getUSVolcanoes",
-		"http://hans/notice/getVonasWithinLastYear", "http://hans/notice/getRecentNotices", "http://hans/volcano/newestForVolcano/311%2F240"}; !slices.Equal(f.asked, want) {
+		"http://hans/notice/getVonasWithinLastYear", "http://hans/notice/getRecentNotices", "http://hans/volcano/newestForVolcano/311%2F240",
+		"http://hans/notice/getNotice/DOI-USGS-AVO-2026-12-25T19:35:46+00:00", "http://hans/notice/getVona/a%2Fb"}; !slices.Equal(f.asked, want) {
 		t.Errorf("asked for %q, want %q", f.asked, want)
 	}
 
@@ -279,6 +309,22 @@ func TestLive(t *testing.T) {
 	if err != nil || notice.Title == "" || notice.Sent.IsZero() ||
 		!slices.ContainsFunc(notice.Sections, func(s Section) bool { return s.VNum == vonas[0].VNum && s.Summary != "" }) {
 		t.Errorf("got notice %q with %d sections, error %v", notice.Title, len(notice.Sections), err)
+	}
+	byID, err := client.Notice(ctx, vonas[0].ID)
+	if err != nil || byID.ID != vonas[0].ID || !byID.Sent.Equal(vonas[0].Sent.Time) || !strings.HasPrefix(byID.URL, "https://volcanoes.usgs.gov/hans-public/notice/") ||
+		!slices.ContainsFunc(byID.Sections, func(s Section) bool { return s.VNum == vonas[0].VNum && s.Summary != "" }) {
+		t.Errorf("got notice %+v, error %v", byID, err)
+	}
+	full, err := client.VONA(ctx, vonas[0].ID)
+	if err != nil || full.ID != vonas[0].ID || full.URL != vonas[0].URL || full.ColorCode != vonas[0].ColorCode || !strings.Contains(full.Message(), "\nVOLCANO: ") ||
+		strings.ContainsAny(full.Message(), "<\r") {
+		t.Errorf("got VONA %+v, error %v", full, err)
+	}
+	if _, err := client.Notice(ctx, "not-a-notice"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("got %v for an unknown notice, want ErrNotFound", err)
+	}
+	if _, err := client.VONA(ctx, notices[0].ID); notices[0].TypeCode != "VV" && !errors.Is(err, ErrNotFound) {
+		t.Errorf("got %v for the VONA of a notice that is not one, want ErrNotFound", err)
 	}
 	if _, err := client.NewestNotice(ctx, "not-a-volcano"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("got %v for an unknown volcano, want ErrNotFound", err)

@@ -23,13 +23,15 @@ for _, v := range volcanoes {
 | `VONAs` | the notices for aviation of the last year |
 | `RecentNotices` | every notice of about the last month |
 | `NewestNotice` | the full text of the last notice about a volcano, one section per volcano |
+| `Notice` | the full text of any notice, from its identifier |
+| `VONA` | the message for aviation of a VONA, from its identifier |
 
 The API needs no credentials and only reads.
 
 - `Sent` is a `hans.Time`, a `time.Time` that reads and writes Unix seconds. It is zero when a volcano never had a notice.
 - `AlertLevel` and `ColorCode` are strings with constants. `ColorCode.Rank` orders them, `-1` for `UNASSIGNED`.
 - `MonitoredVolcanoes` also lists a few whole regions, which have no `VNum`.
-- `NewestNotice` returns `ErrNotFound` for a volcano HANS doesn't know.
+- `NewestNotice`, `Notice` and `VONA` return `ErrNotFound` for what HANS doesn't know.
 - A request can hang and then fail, so every call tries up to three times. Other failures are an `*APIError` with the status code.
 - `WithHTTPClient` and `WithBaseURL` replace the defaults. The default client gives up when response headers take more than 15 seconds.
 
