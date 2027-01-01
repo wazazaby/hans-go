@@ -331,3 +331,30 @@ func TestLive(t *testing.T) {
 		t.Errorf("got %v for an unknown volcano, want ErrNotFound", err)
 	}
 }
+
+// Whatever the API answers, it decodes or gives an error, a time that decoded
+// is written as it was read, and the message of a VONA can be read.
+func FuzzDecode(f *testing.F) {
+	f.Add(`{"vnum":"311240","sent_unixtime":1700000000,"volcano_url":"https://usgs.gov/a b","latitude":61.3}`)
+	f.Add(`{"sent_unixtime":0,"volcanoes":["Spurr"],"vona_html":"<pre>(1) VOLCANO\r\n&amp; ash</pre>"}`)
+	f.Add(`-62135596800`)
+	f.Fuzz(func(t *testing.T, body string) {
+		for _, into := range []any{&Volcano{}, &Info{}, &VONA{}, &Notice{}, &FullNotice{}, &FullVONA{}} {
+			if json.Unmarshal([]byte(body), into) == nil {
+				if _, err := json.Marshal(into); err != nil {
+					t.Errorf("unable to encode a decoded %T, err: %v", into, err)
+				}
+			}
+		}
+		var sent, again Time
+		if json.Unmarshal([]byte(body), &sent) == nil {
+			written, _ := json.Marshal(sent)
+			if err := json.Unmarshal(written, &again); err != nil || !again.Equal(sent.Time) {
+				t.Errorf("got %v from %s, written for %v, err: %v", again, written, sent, err)
+			}
+		}
+		if message := (FullVONA{HTML: body}).Message(); strings.Contains(message, "</pre>") {
+			t.Errorf("got the end of the message in %q", message)
+		}
+	})
+}
