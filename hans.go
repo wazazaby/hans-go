@@ -167,10 +167,12 @@ func get[T any](ctx context.Context, c *Client, path string) (T, error) {
 // read GETs url, up to three times with a pause in between: a transport error
 // or a 5xx status is what the outages of the API look like, anything else is final.
 func (c *Client) read(ctx context.Context, url string) ([]byte, error) {
-	var (
-		data []byte
-		err  error
-	)
+	// A request that can't be built is not worth another try.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("unable to create GET %s request, err: %w", url, err)
+	}
+	var data []byte
 	for attempt := range 3 {
 		if attempt > 0 {
 			select {
@@ -179,7 +181,7 @@ func (c *Client) read(ctx context.Context, url string) ([]byte, error) {
 			case <-time.After(time.Duration(attempt) * 250 * time.Millisecond):
 			}
 		}
-		data, err = c.send(ctx, url)
+		data, err = c.send(req)
 		apiErr, isAPIErr := errors.AsType[*APIError](err)
 		if err == nil || ctx.Err() != nil || (isAPIErr && apiErr.StatusCode < http.StatusInternalServerError) {
 			break
@@ -188,11 +190,8 @@ func (c *Client) read(ctx context.Context, url string) ([]byte, error) {
 	return data, err
 }
 
-func (c *Client) send(ctx context.Context, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("unable to create GET %s request, err: %w", url, err)
-	}
+func (c *Client) send(req *http.Request) ([]byte, error) {
+	url := req.URL.String()
 	res, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("unable to do GET %s request, err: %w", url, err)

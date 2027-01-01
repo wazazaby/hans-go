@@ -239,8 +239,10 @@ func TestFailures(t *testing.T) {
 			t.Errorf("got %v after %d requests, want one try", err, len(f.asked))
 		}
 
-		if _, err := NewClient(WithBaseURL("http://hans\n")).VONAs(t.Context()); err == nil || !strings.Contains(err.Error(), "unable to create") {
-			t.Errorf("got %v for a base URL that is not one", err)
+		// A request that can't be built is not tried again.
+		start := time.Now()
+		if _, err := NewClient(WithBaseURL("http://hans\n")).VONAs(t.Context()); err == nil || !strings.Contains(err.Error(), "unable to create") || time.Since(start) != 0 {
+			t.Errorf("got %v after %v for a base URL that is not one", err, time.Since(start))
 		}
 	})
 	if client := NewClient(); client.baseURL != DefaultBaseURL || client.httpClient != defaultHTTPClient ||
