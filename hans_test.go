@@ -208,19 +208,20 @@ func TestFailures(t *testing.T) {
 		})
 	}
 
-	client, _ := newTestClient(response{status: 200, body: " \n"})
-	if _, err := client.NewestNotice(t.Context(), "0"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("got %v for an empty answer, want ErrNotFound", err)
-	}
-	if _, err := client.USVolcanoes(t.Context()); err == nil {
-		t.Error("got no error for facts that are not JSON")
-	}
-	client, _ = newTestClient(response{status: 200, body: `{"sent_unixtime":{}}`})
-	if _, err := client.NewestNotice(t.Context(), "0"); err == nil {
-		t.Error("got no error for a notice with a time that is not one")
-	}
-
+	// The rest runs on the fake clock too: what is asked again pauses first.
 	synctest.Test(t, func(t *testing.T) {
+		client, _ := newTestClient(response{status: 200, body: " \n"})
+		if _, err := client.NewestNotice(t.Context(), "0"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("got %v for an empty answer, want ErrNotFound", err)
+		}
+		if _, err := client.USVolcanoes(t.Context()); err == nil {
+			t.Error("got no error for facts that are not JSON")
+		}
+		client, _ = newTestClient(response{status: 200, body: `{"sent_unixtime":{}}`})
+		if _, err := client.NewestNotice(t.Context(), "0"); err == nil {
+			t.Error("got no error for a notice with a time that is not one")
+		}
+
 		// A context that ends during the pause stops the tries, with the error of the last one.
 		client, f := newTestClient(response{status: 503})
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
@@ -237,11 +238,11 @@ func TestFailures(t *testing.T) {
 		if _, err := client.VONAs(ended); !errors.Is(err, down) || len(f.asked) != 1 {
 			t.Errorf("got %v after %d requests, want one try", err, len(f.asked))
 		}
-	})
 
-	if _, err := NewClient(WithBaseURL("http://hans\n")).VONAs(t.Context()); err == nil || !strings.Contains(err.Error(), "unable to create") {
-		t.Errorf("got %v for a base URL that is not one", err)
-	}
+		if _, err := NewClient(WithBaseURL("http://hans\n")).VONAs(t.Context()); err == nil || !strings.Contains(err.Error(), "unable to create") {
+			t.Errorf("got %v for a base URL that is not one", err)
+		}
+	})
 	if client := NewClient(); client.baseURL != DefaultBaseURL || client.httpClient != defaultHTTPClient ||
 		defaultHTTPClient.Transport.(*http.Transport).ResponseHeaderTimeout != 15*time.Second {
 		t.Errorf("got a default client on %s", client.baseURL)
